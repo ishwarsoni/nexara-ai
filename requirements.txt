@@ -1,0 +1,10 @@
+# Nexara — Python dependencies
+fastapi>=0.111,<1
+uvicorn[standard]>=0.29,<1
+playwright>=1.44,<2
+pandas>=2.2,<3
+pydantic>=2.7,<3
+python-multipart>=0.0.9     # required by FastAPI for form data
+reportlab>=4.2,<5
+requests>=2.31,<3             # HTTP client used in tests / smoke checks
+google-auth>=2.30,<3          # ADC auth for Vertex AI Gemini on Cloud Run/local gcloud auth
