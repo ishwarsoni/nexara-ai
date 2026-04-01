@@ -24,6 +24,10 @@ from .dom_cleaner import get_clean_dom, remove_agent_ids
 
 logger = get_logger("browser")
 
+
+class StaleAgentElementError(RuntimeError):
+    """Raised when a planned data-agent-id no longer exists at execution time."""
+
 # ---------------------------------------------------------------------------
 # Browser manager
 # ---------------------------------------------------------------------------
@@ -45,7 +49,7 @@ async def launch(headless: bool = True) -> Page:
         return _page
 
     _playwright = await async_playwright().start()
-    # Keep Chromium footprint lower on Cloud Run and avoid /dev/shm pressure.
+    # Keep Chromium footprint lower and avoid /dev/shm pressure.
     _browser = await _playwright.chromium.launch(
         headless=headless,
         args=[
@@ -150,7 +154,12 @@ async def observe(
 
 async def _ensure_element(page: Page, selector: str) -> None:
     """Wait for the element to exist, then scroll it into view."""
-    handle = await page.wait_for_selector(selector, state="attached", timeout=8_000)
+    try:
+        handle = await page.wait_for_selector(selector, state="attached", timeout=8_000)
+    except PlaywrightTimeoutError as exc:
+        raise StaleAgentElementError(
+            f"Planned target disappeared before execution: {selector}"
+        ) from exc
     if handle:
         await handle.scroll_into_view_if_needed(timeout=3_000)
 

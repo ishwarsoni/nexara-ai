@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+  <defs>
+    <style>
+      .title { font: 700 40px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .label { font: 600 20px 'Segoe UI', Arial, sans-serif; fill: #0f172a; }
+      .text { font: 500 16px 'Segoe UI', Arial, sans-serif; fill: #1f2937; }
+      .small { font: 500 14px 'Segoe UI', Arial, sans-serif; fill: #374151; }
+      .box { fill: #f8fafc; stroke: #1e293b; stroke-width: 2; rx: 16; }
+      .cloud { fill: #eef2ff; stroke: #4338ca; stroke-width: 2; rx: 16; }
+      .agent { fill: #ecfeff; stroke: #0e7490; stroke-width: 2; rx: 16; }
+      .data { fill: #f0fdf4; stroke: #15803d; stroke-width: 2; rx: 16; }
+      .arrow { stroke: #334155; stroke-width: 2.5; fill: none; marker-end: url(#arrowhead); }
+    </style>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#334155" />
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1400" height="900" fill="#ffffff" />
+  <text x="60" y="70" class="title">NEXARA Architecture Diagram</text>
+
+  <rect x="70" y="160" width="260" height="120" class="box" />
+  <text x="100" y="205" class="label">User Browser</text>
+  <text x="100" y="235" class="small">NEXARA UI (/ui)</text>
+
+  <rect x="420" y="140" width="360" height="170" class="box" />
+  <text x="450" y="185" class="label">FastAPI Backend</text>
+  <text x="450" y="215" class="text">Endpoints: /start_task, /run_all, /results</text>
+  <text x="450" y="242" class="small">Task state + orchestration</text>
+
+  <rect x="870" y="130" width="430" height="190" class="cloud" />
+  <text x="900" y="175" class="label">Runtime Service</text>
+  <text x="900" y="205" class="text">Containerized NEXARA service</text>
+  <text x="900" y="232" class="small">Public endpoint + autoscaling</text>
+
+  <rect x="420" y="360" width="360" height="260" class="agent" />
+  <text x="450" y="405" class="label">Agent Loop</text>
+  <text x="450" y="435" class="text">Observe -> Plan -> Reflect</text>
+  <text x="450" y="462" class="text">Act -> Verify</text>
+  <text x="450" y="492" class="small">Controller + Validator + Verifier</text>
+
+  <rect x="870" y="390" width="430" height="160" class="cloud" />
+  <text x="900" y="435" class="label">Gemini API</text>
+  <text x="900" y="465" class="text">Model planning + reasoning</text>
+  <text x="900" y="492" class="small">API key authentication</text>
+
+  <rect x="70" y="390" width="260" height="180" class="box" />
+  <text x="100" y="435" class="label">Playwright Browser</text>
+  <text x="100" y="465" class="text">Real page interaction</text>
+  <text x="100" y="492" class="small">CLICK, TYPE, SCROLL, EXTRACT</text>
+
+  <rect x="420" y="680" width="360" height="140" class="data" />
+  <text x="450" y="725" class="label">Extraction Output</text>
+  <text x="450" y="755" class="text">JSON / CSV / PDF</text>
+  <text x="450" y="782" class="small">Returned to UI and downloads</text>
+
+  <path d="M330 220 L420 220" class="arrow" />
+  <path d="M780 220 L870 220" class="arrow" />
+  <path d="M600 310 L600 360" class="arrow" />
+  <path d="M420 460 L330 460" class="arrow" />
+  <path d="M780 460 L870 460" class="arrow" />
+  <path d="M600 620 L600 680" class="arrow" />
+  <path d="M420 760 L230 760 L230 570" class="arrow" />
+  <path d="M230 390 L230 280" class="arrow" />
+
+  <text x="80" y="865" class="small">For Devpost submission: upload this diagram in Image Gallery and keep it in repo at docs/architecture-diagram.svg</text>
+</svg>

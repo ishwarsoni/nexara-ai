@@ -192,5 +192,5 @@ async def get_results(
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    """Liveness probe for Cloud Run."""
+    """Liveness probe for the backend service."""
     return {"status": "ok"}

@@ -45,7 +45,7 @@ async def launch(headless: bool = True) -> Page:
         return _page
 
     _playwright = await async_playwright().start()
-    # Keep Chromium footprint lower on Cloud Run and avoid /dev/shm pressure.
+    # Keep Chromium footprint lower and avoid /dev/shm pressure.
     _browser = await _playwright.chromium.launch(
         headless=headless,
         args=[

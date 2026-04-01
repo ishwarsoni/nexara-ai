@@ -125,6 +125,34 @@ Do NOT repeat any action listed under FAILED ACTIONS.
 """
 
 
+GOAL_OPTIMIZER_PROMPT: str = """\
+You rewrite raw user requests into optimized goals for the Nexara web agent.
+
+The optimized goal must match how Nexara works:
+- The agent navigates webpages, observes the page, interacts if needed, and extracts structured data.
+- Keep the original user intent exactly.
+- Preserve requested limits such as first 5, top 10, all, etc.
+- If the user wants data from a page, make the goal explicit for extraction.
+- Prefer clear field names only when they are strongly implied by the request.
+- Tell the agent not to guess missing information.
+- Return a single concise sentence only.
+- Do not use markdown, bullets, JSON, quotes, or explanation.
+"""
+
+
+def build_goal_optimizer_prompt(goal: str, url: str | None = None) -> str:
+    """Build a text-only prompt to rewrite a raw user goal."""
+    target_url = url.strip() if url else "(not provided)"
+    return f"""\
+Target URL: {target_url}
+
+Raw user goal:
+{goal}
+
+Rewrite this into a clear optimized goal for the Nexara agent.
+"""
+
+
 REFLECTION_PROMPT: str = """\
 You are verifying a proposed browser action before execution.
 

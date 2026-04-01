@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .agent.controller import AgentController
-from .ai.gemini_client import MODEL_NAME
+from .ai.gemini_client import MODEL_NAME, optimize_goal_text
 from .browser import playwright_controller as browser
 from .extraction.data_pipeline import rows_to_csv, rows_to_json, rows_to_pdf
 from .logger import get_logger, setup_logging
@@ -95,13 +95,14 @@ async def start_task(req: StartTaskRequest) -> StartTaskResponse:
     or ``/run_all`` to begin execution.
     """
     task_id = uuid.uuid4().hex[:12]
+    optimized_goal = optimize_goal_text(req.goal, req.url)
     controller = AgentController(
         task_id=task_id,
-        goal=req.goal,
+        goal=optimized_goal,
         url=req.url,
     )
     _agents[task_id] = controller
-    logger.info("Task %s created: %s → %s", task_id, req.url, req.goal)
+    logger.info("Task %s created: %s → raw=%s | optimized=%s", task_id, req.url, req.goal, optimized_goal)
     return StartTaskResponse(task_id=task_id, status="created")
 
 
@@ -192,5 +193,5 @@ async def get_results(
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    """Liveness probe for Cloud Run."""
+    """Liveness probe for the backend service."""
     return {"status": "ok"}

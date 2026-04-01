@@ -89,6 +89,8 @@ class AgentController:
         # DOM plan cache — skip Gemini call when page hasn't changed between steps
         self._last_plan_dom_hash: str | None = None
         self._last_plan_action: AgentAction | None = None
+        self._stale_recovery_step: int | None = None
+        self._stale_recovery_attempts: int = 0
 
     # ------------------------------------------------------------------
     # Single-step execution (``POST /next_step``)
@@ -119,6 +121,10 @@ class AgentController:
             return self._abort("Reached maximum step limit.")
 
         timeline = StepTimeline()
+
+        if self._stale_recovery_step != self.step:
+            self._stale_recovery_step = self.step
+            self._stale_recovery_attempts = 0
 
         # 1. OBSERVE ---------------------------------------------------
         url = self.start_url if self.step == 0 else None
@@ -396,6 +402,30 @@ class AgentController:
             try:
                 await self._execute(action)
             except Exception as exc:
+                if isinstance(exc, browser.StaleAgentElementError):
+                    logger.warning(
+                        "Stale target at step %d for %s element=%d: %s",
+                        self.step,
+                        action.action,
+                        action.element_id,
+                        exc,
+                    )
+                    self._record_action(action, dom, success=False)
+                    self._last_plan_dom_hash = None
+                    self._last_plan_action = None
+
+                    if self._stale_recovery_attempts < 1:
+                        self._stale_recovery_attempts += 1
+                        logger.info("Retrying step %d after stale-target recovery", self.step)
+                        return await self.run_step()
+
+                    return self._status(
+                        "error",
+                        detail=(
+                            "The page changed before the agent could act. "
+                            "The agent refreshed its plan but still could not safely continue."
+                        ),
+                    )
                 logger.exception("Execution failed at step %d", self.step)
                 self._record_action(action, dom, success=False)
                 return self._status("error", detail=str(exc))

@@ -31,7 +31,7 @@ NEXARA consists of the following components:
 1. User UI: browser-based interface at `/ui` to set target URL and goal, run the agent, and download outputs.
 2. FastAPI backend: task lifecycle, API routes, and orchestration.
 3. Agent controller: core decision loop and safety guards.
-4. Gemini planner (Vertex AI): multimodal planning/reasoning for next actions.
+4. Gemini planner (API key): multimodal planning/reasoning for next actions.
 5. Playwright browser automation: real browser interaction and observation.
 6. Extraction engine: converts extracted rows to JSON/CSV/PDF.
 
@@ -59,43 +59,26 @@ Example prompts:
 2. Extract product title, price, and availability from this page.
 3. Extract top 10 news links with title and URL.
 
-## Cloud Deployment
+## Deployment
 
-Backend deployed on Google Cloud Run.
-
-Service URL:
-https://agent-backend-356382675498.us-central1.run.app
-
-Health Check:
-https://agent-backend-356382675498.us-central1.run.app/health
-
-UI Endpoint:
-https://agent-backend-356382675498.us-central1.run.app/ui/
-
-Deployment proof:
-
-![Cloud Run Deployment](docs/cloud-run-deployment.png)
-
-This screenshot shows the NEXARA backend running on Google Cloud Run.
+This repository is now configured for local/self-hosted usage.
 
 ## Tech Stack
 
 1. Python
 2. FastAPI
 3. Playwright
-4. Google Cloud Run
-5. Vertex AI (Gemini)
-6. JavaScript UI
+4. Gemini API
+5. JavaScript UI
 
 ## Repository Structure
 
 - `nexara/backend/`: FastAPI app, agent loop, Gemini client, extraction and memory modules.
 - `nexara/frontend/`: UI files (`index.html`, `app.js`).
-- `nexara/infra/`: container and deployment manifests.
-- `docs/`: deployment evidence screenshot(s).
+- `nexara/infra/`: local/container manifests.
+- `docs/`: architecture and project docs.
 - `requirements.txt`: Python dependencies.
-- `cloudbuild.playwright.yaml`: Cloud Build pipeline.
-- `start_demo.ps1`: local authenticated demo proxy helper.
+- `start_local_free.ps1`: local launcher script.
 
 ## Setup Instructions
 
@@ -116,14 +99,54 @@ playwright install chromium
 uvicorn nexara.backend.main:app --reload --port 8000
 ```
 
-Gemini authentication options:
+Gemini authentication:
 
-1. Vertex AI mode (recommended on Google Cloud):
-   - `USE_VERTEX_AI=true`
-   - `GOOGLE_CLOUD_PROJECT=<your_project_id>` (or `VERTEX_AI_PROJECT`)
-   - `VERTEX_AI_LOCATION=us-central1`
-2. API key fallback mode:
+1. API key mode:
    - `GEMINI_API_KEY=<your_api_key>`
+
+## Zero-Cost Local Run (No Cloud)
+
+Run everything on your own machine to avoid cloud billing.
+
+PowerShell:
+
+```powershell
+.\start_local_free.ps1 -InstallDeps -InstallBrowser -GeminiApiKey "YOUR_KEY"
+```
+
+Then open:
+
+1. http://localhost:8000/ui/
+2. http://localhost:8000/health
+
+Notes:
+
+1. `start_local_free.ps1` runs the backend locally.
+
+## Localhost Testing
+
+The backend was smoke-tested on localhost with these checks:
+
+1. `GET /health` returned `200` with `{"status":"ok"}`.
+2. `GET /ui/` returned `200` and loaded the UI.
+3. `POST /start_task` returned `200` and created a valid `task_id`.
+
+Quick PowerShell API check:
+
+```powershell
+$body = @{ url = 'https://quotes.toscrape.com'; goal = 'Extract first 2 quotes and authors' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/start_task" -ContentType "application/json" -Body $body
+```
+
+Note:
+
+1. Full end-to-end extraction (`/run_all`) requires a valid `GEMINI_API_KEY`.
+
+## Optional Future Hosting
+
+If you deploy later, see:
+
+1. `docs/future-hosting-options.md`
 
 ## License
 

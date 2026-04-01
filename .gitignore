@@ -54,8 +54,5 @@ desktop.ini
 qa_report.json
 results.csv
 
-# ── Google Cloud ──────────────────────────────────────────────────────────────
-.gcloudignore
-
 # ── Docker ────────────────────────────────────────────────────────────────────
 .dockerignore

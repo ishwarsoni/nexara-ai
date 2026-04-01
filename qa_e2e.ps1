@@ -1,5 +1,8 @@
 $ErrorActionPreference = 'Stop'
-$base = 'https://agent-backend-356382675498.us-central1.run.app'
+param(
+    [string]$BaseUrl = 'http://localhost:8000'
+)
+$base = $BaseUrl.TrimEnd('/')
 
 function Invoke-JsonRequest {
     param(

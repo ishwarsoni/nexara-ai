@@ -14,15 +14,6 @@ import urllib.request
 from base64 import b64encode
 from typing import Any
 
-try:
-    import google.auth
-    from google.auth.transport.requests import Request as GoogleAuthRequest
-    _HAS_GOOGLE_AUTH = True
-except Exception:  # pragma: no cover - optional dependency fallback
-    google = None  # type: ignore[assignment]
-    GoogleAuthRequest = None  # type: ignore[assignment]
-    _HAS_GOOGLE_AUTH = False
-
 from pydantic import ValidationError
 
 from ..logger import StepTimer, get_logger
@@ -40,24 +31,14 @@ class GeminiConfigError(RuntimeError):
 
 MODEL_NAME = "gemini-1.5-flash"
 API_KEY = os.getenv("GEMINI_API_KEY")
-USE_VERTEX_AI = os.getenv("USE_VERTEX_AI", "true").strip().lower() in {"1", "true", "yes", "on"}
-VERTEX_PROJECT = (
-    os.getenv("VERTEX_AI_PROJECT")
-    or os.getenv("GOOGLE_CLOUD_PROJECT")
-    or os.getenv("GCP_PROJECT_ID")
-)
-VERTEX_LOCATION = os.getenv("VERTEX_AI_LOCATION", "us-central1")
 _MODEL_FALLBACKS: list[str] = [
     "gemini-2.0-flash",
     "gemini-flash-latest",
 ]
 _active_model_name = MODEL_NAME
-_vertex_credentials = None
 
-if not API_KEY and not (USE_VERTEX_AI and _HAS_GOOGLE_AUTH):
-    raise GeminiConfigError(
-        "Missing Gemini configuration. Set GEMINI_API_KEY or enable Vertex AI with google-auth and project settings."
-    )
+if not API_KEY:
+    raise GeminiConfigError("Missing Gemini configuration. Set GEMINI_API_KEY.")
 
 # Regex to strip markdown code fences from Gemini output
 _FENCE_RE = re.compile(r"^```(?:json)?\s*\n?", re.MULTILINE)
@@ -70,10 +51,6 @@ _FENCE_END_RE = re.compile(r"\n?```\s*$", re.MULTILINE)
 
 logger.info("Gemini API key authentication enabled")
 logger.info("Gemini model configured: %s", MODEL_NAME)
-if USE_VERTEX_AI and _HAS_GOOGLE_AUTH:
-    logger.info("Vertex AI mode enabled (project=%s, location=%s)", VERTEX_PROJECT or "auto", VERTEX_LOCATION)
-elif USE_VERTEX_AI and not _HAS_GOOGLE_AUTH:
-    logger.warning("USE_VERTEX_AI is enabled but google-auth is unavailable; falling back to API key mode")
 
 
 # ---------------------------------------------------------------------------
@@ -117,40 +94,6 @@ def _generate_content_url(model_name: str) -> str:
     )
 
 
-def _generate_vertex_url(model_name: str, project: str) -> str:
-    return (
-        f"https://{VERTEX_LOCATION}-aiplatform.googleapis.com/v1/"
-        f"projects/{project}/locations/{VERTEX_LOCATION}/"
-        f"publishers/google/models/{model_name}:generateContent"
-    )
-
-
-def _get_vertex_access_token() -> tuple[str, str]:
-    """Return (access_token, project_id) for Vertex API calls via ADC."""
-    global _vertex_credentials, VERTEX_PROJECT
-
-    if not _HAS_GOOGLE_AUTH:
-        raise ValueError("google-auth is not installed; cannot use Vertex AI auth")
-
-    if _vertex_credentials is None:
-        scopes = ["https://www.googleapis.com/auth/cloud-platform"]
-        credentials, default_project = google.auth.default(scopes=scopes)
-        _vertex_credentials = credentials
-        if not VERTEX_PROJECT:
-            VERTEX_PROJECT = default_project
-
-    if not VERTEX_PROJECT:
-        raise ValueError("Missing Vertex project id (set VERTEX_AI_PROJECT or GOOGLE_CLOUD_PROJECT)")
-
-    if not _vertex_credentials.valid or _vertex_credentials.expired:
-        _vertex_credentials.refresh(GoogleAuthRequest())
-
-    token = _vertex_credentials.token
-    if not token:
-        raise ValueError("Failed to acquire Vertex AI access token")
-    return token, VERTEX_PROJECT
-
-
 def _extract_text_output(resp_data: dict[str, Any]) -> str:
     """Extract generated text from Gemini/Vertex response payload."""
     candidates = resp_data.get("candidates") or []
@@ -181,24 +124,6 @@ def _call_generative_language(model_name: str, body: bytes) -> str:
     return _extract_text_output(resp_data)
 
 
-def _call_vertex_ai(model_name: str, body: bytes) -> str:
-    """Call the Vertex AI Gemini endpoint (ADC bearer token auth)."""
-    token, project = _get_vertex_access_token()
-    url = _generate_vertex_url(model_name, project)
-    req = urllib.request.Request(
-        url=url,
-        data=body,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}",
-        },
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        resp_data = json.loads(resp.read().decode("utf-8"))
-    return _extract_text_output(resp_data)
-
-
 def _model_candidates() -> list[str]:
     candidates = [_active_model_name, MODEL_NAME, *_MODEL_FALLBACKS]
     deduped: list[str] = []
@@ -215,50 +140,27 @@ def _request_gemini(prompt_text: str, screenshot_png: bytes) -> str:
     last_error: str | None = None
     global _active_model_name
 
-    providers: list[str] = []
-    if USE_VERTEX_AI and _HAS_GOOGLE_AUTH:
-        providers.append("vertex")
-    if API_KEY:
-        providers.append("api_key")
+    for model_name in _model_candidates():
+        try:
+            raw = _call_generative_language(model_name, body)
+        except urllib.error.HTTPError as exc:
+            details = exc.read().decode("utf-8", errors="replace")
+            last_error = f"Gemini request failed HTTP {exc.code}: {details}"
+            if exc.code == 404:
+                logger.warning("Gemini model unavailable: %s; trying fallback", model_name)
+                continue
+            raise ValueError(last_error) from exc
+        except urllib.error.URLError as exc:
+            last_error = f"Gemini request failed: {exc.reason}"
+            raise ValueError(last_error) from exc
+        except Exception as exc:
+            last_error = f"Gemini request failed: {exc}"
+            raise
 
-    if not providers:
-        raise ValueError("No Gemini provider available: configure Vertex AI auth or GEMINI_API_KEY")
-
-    for provider in providers:
-        for model_name in _model_candidates():
-            try:
-                raw = (
-                    _call_vertex_ai(model_name, body)
-                    if provider == "vertex"
-                    else _call_generative_language(model_name, body)
-                )
-            except urllib.error.HTTPError as exc:
-                details = exc.read().decode("utf-8", errors="replace")
-                last_error = f"Gemini request failed [{provider}] HTTP {exc.code}: {details}"
-                if exc.code == 404:
-                    logger.warning("Gemini model unavailable on %s: %s; trying fallback", provider, model_name)
-                    continue
-                if exc.code in (401, 403) and provider == "vertex" and API_KEY:
-                    logger.warning("Vertex auth failed; falling back to API key provider")
-                    break
-                raise ValueError(last_error) from exc
-            except urllib.error.URLError as exc:
-                last_error = f"Gemini request failed [{provider}]: {exc.reason}"
-                if provider == "vertex" and API_KEY:
-                    logger.warning("Vertex network/auth issue; falling back to API key provider")
-                    break
-                raise ValueError(last_error) from exc
-            except Exception as exc:
-                last_error = f"Gemini request failed [{provider}]: {exc}"
-                if provider == "vertex" and API_KEY:
-                    logger.warning("Vertex provider unavailable; falling back to API key provider")
-                    break
-                raise
-
-            if _active_model_name != model_name:
-                _active_model_name = model_name
-                logger.info("Gemini model in use: %s (provider=%s)", _active_model_name, provider)
-            return raw
+        if _active_model_name != model_name:
+            _active_model_name = model_name
+            logger.info("Gemini model in use: %s", _active_model_name)
+        return raw
 
     raise ValueError(last_error or "No compatible Gemini model available")
 
